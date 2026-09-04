@@ -12,7 +12,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Class for evaluating GR-1 on Calvin Benchmark."""
+"""Class for evaluating GR-1 on Calvin Benchmark.
+
+LAB 3 - Level C, TODO A:
+    Complete the three `YOUR CODE HERE` blocks in `step()` below. Together they form
+    the core Vision-Language-Action inference pipeline:
+        (1) preprocess the static RGB image into a normalized tensor,
+        (2) keep the observation buffer to the last `seq_len` frames,
+        (3) select the final predicted action to send to the robot.
+    The provided `assert` statements check your tensor shapes.
+"""
 import torch
 import torchvision.transforms as T
 import torch.nn.functional as F
@@ -106,68 +115,72 @@ class GR1CalvinEvaluation(CalvinBaseModel):
         self.rollout_step_counter = 0
 
     def step(self, obs, goal):
-        """Step function."""
-        # Language
+        """Step function: observation + instruction  ->  action."""
+        # ---- Language ----
         text = goal
         tokenized_text = self.tokenizer(text)
 
-        # RGB
+        # ---- RGB (static + gripper cameras) ----
+        # TODO A-1: preprocess the STATIC rgb image.
+        #   Steps: numpy HxWxC uint8  ->  PIL Image  ->  float tensor (T.ToTensor)
+        #          ->  self.preprocess(...)  (resize + normalize).
+        #   Then append the result to self.rgb_list.
         rgb = obs['rgb_obs']['rgb_static']
-        rgb = Image.fromarray(rgb)
-        rgb = T.ToTensor()(rgb.convert("RGB"))
-        rgb = self.preprocess(rgb)
-        self.rgb_list.append(rgb)
+        # YOUR CODE HERE (produce `rgb` as a normalized CxHxW tensor, then append)
+
+        # The gripper ("hand") camera is done for you as a reference:
         hand_rgb = obs['rgb_obs']['rgb_gripper']
         hand_rgb = Image.fromarray(hand_rgb)
         hand_rgb = T.ToTensor()(hand_rgb.convert("RGB"))
         hand_rgb = self.preprocess(hand_rgb)
         self.hand_rgb_list.append(hand_rgb)
 
-        # State
+        # ---- State ----
         state = obs['robot_obs']
         arm_state = state[:6]
         gripper_state = state[-1]
         state = torch.from_numpy(np.hstack([arm_state, gripper_state]))
         self.state_list.append(state)
-        
-        # Buffer
+
+        # ---- Observation buffer ----
+        # TODO A-2: a VLA conditions on the last `self.seq_len` frames only.
+        #   If the buffers are longer than self.seq_len, drop the OLDEST entry from
+        #   each of self.rgb_list, self.hand_rgb_list, self.state_list.
         buffer_len = len(self.rgb_list)
         if buffer_len > self.seq_len:
-            self.rgb_list.pop(0)
-            self.hand_rgb_list.pop(0)
-            self.state_list.pop(0)
+            # YOUR CODE HERE (pop the oldest frame from all three buffers)
             assert len(self.rgb_list) == self.seq_len
             assert len(self.hand_rgb_list) == self.seq_len
             assert len(self.state_list) == self.seq_len
             buffer_len = len(self.rgb_list)
-        
-        # Static RGB
+
+        # Static RGB tensor  (1, seq_len, c, h, w)
         c, h, w = rgb.shape
         rgb_data = torch.zeros((1, self.seq_len, c, h, w))
-        rgb_tensor = torch.stack(self.rgb_list, dim=0)  # (l, c, h, w)
+        rgb_tensor = torch.stack(self.rgb_list, dim=0)
         rgb_data[0, :buffer_len] = rgb_tensor
 
-        # Hand RGB
+        # Hand RGB tensor
         c, h, w = hand_rgb.shape
         hand_rgb_data = torch.zeros((1, self.seq_len, c, h, w))
-        hand_rgb_tensor = torch.stack(self.hand_rgb_list, dim=0)  # (l, c, h, w)
+        hand_rgb_tensor = torch.stack(self.hand_rgb_list, dim=0)
         hand_rgb_data[0, :buffer_len] = hand_rgb_tensor
 
-        # State
-        state_tensor = torch.stack(self.state_list, dim=0)  # (l, act_dim)
+        # State tensors
+        state_tensor = torch.stack(self.state_list, dim=0)
         gripper_state_data = - torch.ones((1, self.seq_len)).float()
         gripper_state_data[0, :buffer_len] = state_tensor[:, 6]
         gripper_state_data = (gripper_state_data + 1.0) / 2
         gripper_state_data = gripper_state_data.long()
-        gripper_state_data = F.one_hot(gripper_state_data, num_classes=2).float()  # (b, l, 2)
-        arm_state_data = torch.zeros((1, self.seq_len, self.act_dim - 1)).float()  # (b, l, act_dim - 1)
+        gripper_state_data = F.one_hot(gripper_state_data, num_classes=2).float()
+        arm_state_data = torch.zeros((1, self.seq_len, self.act_dim - 1)).float()
         arm_state_data[0, :buffer_len] = state_tensor[:, :6]
 
         # Attention mask
         attention_mask = torch.zeros(1, self.seq_len).long()
         attention_mask[0, :buffer_len] = 1
 
-        # Forward pass
+        # ---- Forward pass ----
         tokenized_text = tokenized_text.to(self.device)
         rgb_data = rgb_data.to(self.device)
         hand_rgb_data = hand_rgb_data.to(self.device)
@@ -184,19 +197,21 @@ class GR1CalvinEvaluation(CalvinBaseModel):
                 attention_mask=attention_mask
         )
 
-        # Arm action
+        # Arm action  (keep only valid (unmasked) timesteps)
         arm_action_preds = prediction['arm_action_preds']  # (1, l, act_dim - 1)
-        arm_action_preds = arm_action_preds.view(-1, self.act_dim - 1)  # (l, act_dim - 1)
+        arm_action_preds = arm_action_preds.view(-1, self.act_dim - 1)
         arm_action_preds = arm_action_preds[attention_mask.flatten() > 0]
 
         # Gripper action
         gripper_action_preds = prediction['gripper_action_preds']  # (1, l, 1)
-        gripper_action_preds = gripper_action_preds.flatten()  # (l, )
+        gripper_action_preds = gripper_action_preds.flatten()
         gripper_action_preds = gripper_action_preds[attention_mask.flatten() > 0]
 
-        # Use the last action
-        arm_action_pred = arm_action_preds[-1]  # (act_dim - 1, )
-        gripper_action_pred = gripper_action_preds[-1:]  # (1, )
+        # TODO A-3: the model predicts an action for every timestep in the buffer,
+        #   but the robot only needs ONE action now. Select the action for the
+        #   MOST RECENT timestep from both arm_action_preds and gripper_action_preds.
+        # YOUR CODE HERE (set arm_action_pred and gripper_action_pred to the last step)
+
         gripper_action_pred = torch.nn.Sigmoid()(gripper_action_pred)
         gripper_action_pred = gripper_action_pred > 0.5
         gripper_action_pred = gripper_action_pred.int().float()
