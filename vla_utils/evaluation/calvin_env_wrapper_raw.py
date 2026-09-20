@@ -43,7 +43,8 @@ class CalvinEnvWrapperRaw(gym.Wrapper):
             abs_datasets_dir: absolute datset directory
             observation_sapce: {'rgb_obs': ['rgb_static', 'rgb_gripper'], 'depth_obs': [], 'state_obs': ['robot_obs'], 'actions': ['rel_actions'], 'language': ['language']}
         """
-        self.set_egl_device(device)
+        # The course cluster uses use_egl: false in the dataset config.
+        # self.set_egl_device(device)
         env = get_env(
             abs_datasets_dir, show_gui=show_gui, obs_space=observation_space, **kwargs
         )

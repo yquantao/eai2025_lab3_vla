@@ -1,0 +1,15 @@
+# Cloned upstream dependency (pinned via scripts/setup_cluster.sh) — never commit
+calvin/
+
+# Downloaded checkpoints and generated evaluation output
+vla_utils/mae/checkpoint/
+vla_utils/logs/*.pt
+vla_utils/eval_results/
+
+# Python / Jupyter artifacts
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# OS cruft
+.DS_Store

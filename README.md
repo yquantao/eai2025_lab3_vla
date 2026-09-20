@@ -15,39 +15,21 @@ Same as previous two labs, there are three levels of progressive difficulty: Lev
 - **Level A**: Analyze policy performance and discuss advantages and limitations. (See below)
 
 
-## Get Started
+## Get Started — course GPU cluster
 
-### Clone the repository 
+Use a GPU JupyterLab session with **Python 3.10** and compiler tools available. The setup script installs the required user-space Rust toolchain.
+
 ```bash
 git clone https://github.com/yquantao/eai2025_lab3_vla.git
 cd eai2025_lab3_vla
+bash scripts/setup_cluster.sh
 ```
 
-### Download CALVIN Benchmark and VLA codebase
-```bash
-git clone --recurse-submodules https://github.com/mees/calvin.git
-```
+The script creates `calvin/calvin_venv`, installs CALVIN and the pinned VLA dependencies, downloads the debug dataset, disables EGL for this cluster, and registers the CUDA-aware **Python (calvin_venv_fixed)** kernel. It uses a user-space `virtualenv` fallback when Python 3.10 venv support is unavailable.
 
+Select that kernel in `lab3_E.ipynb` and `lab3_C.ipynb`, refresh JupyterLab if necessary, and run the validation in [STUDENT_SETUP.md](STUDENT_SETUP.md#verify-after-installation). Complete the exercise TODOs and run Level E, then Level C, from the top. Do not upgrade PyTorch Lightning in a notebook cell.
 
-### Create a Python Virtual Environment
-```bash
-python3.8 -m venv calvin_venv
-source calvin_venv/bin/activate
-```
-
-### Install Dependencies
-```bash
-pip install ipywidgets
-cd calvin && sh install.sh
-cd vla_utils && bash install.sh
-```
-
-
-### Download Dataset
-```bash
-cd dataset && sh download_data.sh debug
-```
-
+[Full setup commands and optional troubleshooting](STUDENT_SETUP.md) cover the dependency pins, CUDA wrapper, and cluster-specific rendering settings. No system-wide apt installation is part of this setup.
 
 ## Level E
 See lab3_E.ipynb
